@@ -75,15 +75,43 @@ tr:hover{background:#f8f9fa}
 .top-list li{padding:12px;border-bottom:1px solid #ecf0f1;display:flex;justify-content:space-between;align-items:center}
 .top-list li:last-child{border-bottom:none}
 .top-list .rank{width:30px;height:30px;border-radius:50%;background:#1e3a5f;color:white;display:inline-flex;align-items:center;justify-content:center;font-weight:700;margin-left:10px}
+.user-box{margin-top:15px;padding:15px 20px;border-top:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;gap:10px}
+.user-avatar{width:38px;height:38px;border-radius:50%;background:#f39c12;color:#0d253f;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex-shrink:0}
+.user-meta{flex:1;min-width:0}
+.user-meta strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.user-meta small{font-size:11px;opacity:0.65;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;text-align:right}
+.logout-btn{background:rgba(255,255,255,0.08);border:none;color:white;width:32px;height:32px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background 0.25s,color 0.25s;flex-shrink:0}
+.logout-btn:hover{background:#dc3545;color:white}
+.auth-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:25px;background:linear-gradient(135deg,#1e3a5f 0%,#0d253f 60%,#122e4c 100%)}
+.auth-card{width:100%;max-width:450px;background:white;border-radius:18px;padding:35px 30px;box-shadow:0 20px 50px rgba(0,0,0,0.35)}
+.auth-logo{text-align:center;margin-bottom:25px}
+.auth-logo h1{font-size:44px;font-weight:900;color:#f39c12;line-height:1}
+.auth-logo p{color:#7f8c8d;font-size:13px;margin-top:8px}
+.auth-tabs{display:flex;background:#f1f4f8;border-radius:10px;padding:4px;margin-bottom:22px}
+.auth-tab{flex:1;padding:10px;border:none;background:transparent;border-radius:8px;cursor:pointer;font-weight:700;font-size:14px;color:#7f8c8d;font-family:'Tajawal',sans-serif;transition:all 0.25s}
+.auth-tab.active{background:#1e3a5f;color:white;box-shadow:0 2px 6px rgba(30,58,95,0.3)}
+.auth-error{background:#f8d7da;color:#a71d2a;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:15px;display:flex;align-items:center;gap:8px}
+.auth-field{margin-bottom:14px}
+.auth-field label{display:block;margin-bottom:6px;font-weight:500;color:#34495e;font-size:13px}
+.auth-field input{width:100%;padding:11px 12px;border:1px solid #dfe6e9;border-radius:8px;font-size:14px;font-family:'Tajawal',sans-serif;transition:border 0.3s}
+.auth-field input:focus{outline:none;border-color:#1e3a5f}
+.auth-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.auth-hint{font-size:11px;color:#95a5a6;margin-top:6px;line-height:1.6}
+.auth-submit{width:100%;justify-content:center;padding:12px;font-size:15px;margin-top:5px}
+.auth-submit:disabled{opacity:0.7;cursor:wait}
+.auth-footer{text-align:center;margin-top:18px;font-size:13px;color:#7f8c8d}
+.auth-footer a{color:#1e3a5f;font-weight:700;cursor:pointer;text-decoration:underline}
 @media (max-width:768px){
 .sidebar{width:70px}
-.sidebar .logo p,.nav-item span{display:none}
+.sidebar .logo p,.nav-item span,.user-meta{display:none}
 .nav-item{justify-content:center;padding:15px}
+.user-box{flex-direction:column;padding:12px 0;gap:8px}
 .main{margin-right:70px;padding:15px}
 .invoice-item{grid-template-columns:1fr 1fr}
+.auth-row{grid-template-columns:1fr}
 }
 @media print{
-.sidebar,.btn,.report-tabs{display:none!important}
+.sidebar,.btn,.report-tabs,.user-box{display:none!important}
 .main{margin-right:0;padding:0}
 body{background:#fff}
 .card,.chart-container{box-shadow:none;border:1px solid #ddd;break-inside:avoid}
@@ -115,42 +143,264 @@ const normalizePhone = (raw) => {
   return p;
 };
 
+// ===== Auth Helpers (حسابات محلية على هذا الجهاز) =====
+const ACCOUNTS_KEY = 'radd-accounts';
+const SESSION_KEY = 'radd-session';
+const DATA_PREFIX = 'radd-data-';
+
+const toHex = (buf) => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+
+// بصمة كلمة المرور (SHA-256 مع Salt) حتى لا تُحفظ كلمة المرور نفسها
+const hashPassword = async (password, salt) => {
+  const text = salt + ':' + password;
+  try {
+    if (globalThis.crypto && crypto.subtle) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return toHex(buf);
+    }
+  } catch (e) { /* fallback below */ }
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return 'fb_' + h.toString(16) + '_' + text.length;
+};
+
+const readAccounts = () => {
+  try {
+    const list = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch (e) { return []; }
+};
+const writeAccounts = (list) => {
+  try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list)); } catch (e) { console.warn(e); }
+};
+const isValidEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
+const getInitials = (name) => (String(name || '').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('') || '؟').toUpperCase();
+
 // ===== Custom Hook: useData =====
-function useData() {
+function useData(userId, storeName) {
+  const key = DATA_PREFIX + userId;
+  const makeDefaults = () => ({
+    products: [], customers: [], invoices: [],
+    settings: {
+      name: (storeName && storeName.trim()) ? storeName.trim() : 'محلي',
+      phone: '', address: 'الخليل - فلسطين', currency: '₪'
+    }
+  });
+  const normalize = (parsed, fallback) => ({
+    products: Array.isArray(parsed.products) ? parsed.products : [],
+    customers: Array.isArray(parsed.customers) ? parsed.customers : [],
+    invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+    settings: { ...fallback.settings, ...(parsed.settings || {}) }
+  });
   const [data, setData] = useState(() => {
-    const defaults = {
-      products: [], customers: [], invoices: [],
-      settings: { name: 'محلي', phone: '', address: 'الخليل - فلسطين', currency: '₪' }
-    };
+    const fallback = makeDefaults();
     try {
-      const saved = localStorage.getItem('radd-data');
-      if (!saved) return defaults;
-      const parsed = JSON.parse(saved);
-      return {
-        products: Array.isArray(parsed.products) ? parsed.products : [],
-        customers: Array.isArray(parsed.customers) ? parsed.customers : [],
-        invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
-        settings: { ...defaults.settings, ...(parsed.settings || {}) }
-      };
+      const saved = localStorage.getItem(key);
+      if (saved) return normalize(JSON.parse(saved), fallback);
+      // نقل البيانات القديمة (قبل إضافة الحسابات) إلى أول حساب يُفتح على هذا الجهاز
+      const legacy = localStorage.getItem('radd-data');
+      if (legacy && !localStorage.getItem('radd-legacy-claimed')) {
+        try {
+          const parsed = JSON.parse(legacy);
+          localStorage.setItem('radd-legacy-claimed', '1');
+          return normalize(parsed, fallback);
+        } catch (e) { /* تجاهل البيانات القديمة التالفة */ }
+      }
+      return fallback;
     } catch (e) {
       console.warn('تعذّر قراءة البيانات المحفوظة، سيتم البدء ببيانات فارغة', e);
-      return defaults;
+      return fallback;
     }
   });
   
   useEffect(() => {
     try {
-      localStorage.setItem('radd-data', JSON.stringify(data));
+      localStorage.setItem(key, JSON.stringify(data));
     } catch (e) {
       console.warn('تعذّر حفظ البيانات في المتصفح', e);
     }
-  }, [data]);
+  }, [data, key]);
   
   return [data, setData];
 }
 
+// ===== Auth Screen =====
+function AuthScreen({ accounts, onLogin, onSignup }) {
+  const [mode, setMode] = useState(accounts.length === 0 ? 'signup' : 'login');
+  const [form, setForm] = useState({ name: '', store: '', email: '', phone: '', password: '', confirm: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [showPass, setShowPass] = useState(false);
+  
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const switchMode = (m) => { setMode(m); setError(''); };
+  
+  const submit = async (e) => {
+    if (e) e.preventDefault();
+    setError('');
+    const email = form.email.trim().toLowerCase();
+    
+    if (mode === 'signup') {
+      if (form.name.trim().length < 2) return setError('يرجى إدخال الاسم الكامل');
+      if (!isValidEmail(email)) return setError('يرجى إدخال بريد إلكتروني صحيح');
+      if (form.password.length < 6) return setError('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+      if (form.password !== form.confirm) return setError('كلمتا المرور غير متطابقتين');
+      if (accounts.some(a => (a.email || '').toLowerCase() === email)) return setError('هذا البريد الإلكتروني مسجّل مسبقاً');
+    } else {
+      if (!isValidEmail(email) || !form.password) return setError('يرجى إدخال البريد الإلكتروني وكلمة المرور');
+    }
+    
+    setBusy(true);
+    try {
+      if (mode === 'signup') {
+        const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+        const hash = await hashPassword(form.password, salt);
+        const account = {
+          id: Date.now(),
+          name: form.name.trim(),
+          store: form.store.trim(),
+          email,
+          phone: form.phone.trim(),
+          salt, hash,
+          createdAt: new Date().toISOString()
+        };
+        onSignup(account);
+      } else {
+        const account = accounts.find(a => (a.email || '').toLowerCase() === email);
+        const hash = account ? await hashPassword(form.password, account.salt) : null;
+        if (!account || hash !== account.hash) {
+          setError('البريد الإلكتروني أو كلمة المرور غير صحيحة');
+          setBusy(false);
+          return;
+        }
+        onLogin(account);
+      }
+    } catch (err) {
+      setError('حدث خطأ غير متوقع، حاول مرة أخرى');
+      setBusy(false);
+    }
+  };
+  
+  return (
+    <div className="auth-page">
+      <div className="auth-card">
+        <div className="auth-logo">
+          <h1>رَدّ</h1>
+          <p>نظام إدارة الأعمال — الفواتير والمخزون والعملاء والتقارير</p>
+        </div>
+        
+        <div className="auth-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={mode === 'login'} className={`auth-tab ${mode === 'login' ? 'active' : ''}`} onClick={() => switchMode('login')}>
+            تسجيل الدخول
+          </button>
+          <button type="button" role="tab" aria-selected={mode === 'signup'} className={`auth-tab ${mode === 'signup' ? 'active' : ''}`} onClick={() => switchMode('signup')}>
+            فتح حساب جديد
+          </button>
+        </div>
+        
+        {error && (
+          <div className="auth-error" role="alert">
+            <i className="fas fa-circle-exclamation"></i>
+            <span>{error}</span>
+          </div>
+        )}
+        
+        <form onSubmit={submit} noValidate>
+          {mode === 'signup' && (
+            <>
+              <div className="auth-row">
+                <div className="auth-field">
+                  <label htmlFor="auth-name">الاسم الكامل</label>
+                  <input id="auth-name" value={form.name} onChange={set('name')} placeholder="مثال: زيد أبو منيفة" autoFocus autoComplete="name" />
+                </div>
+                <div className="auth-field">
+                  <label htmlFor="auth-store">اسم المحل (اختياري)</label>
+                  <input id="auth-store" value={form.store} onChange={set('store')} placeholder="اسم متجرك" autoComplete="organization" />
+                </div>
+              </div>
+              <div className="auth-row">
+                <div className="auth-field">
+                  <label htmlFor="auth-phone">رقم الهاتف (اختياري)</label>
+                  <input id="auth-phone" value={form.phone} onChange={set('phone')} placeholder="059XXXXXXX" inputMode="tel" autoComplete="tel" />
+                </div>
+                <div className="auth-field">
+                  <label htmlFor="auth-email">البريد الإلكتروني</label>
+                  <input id="auth-email" type="email" value={form.email} onChange={set('email')} placeholder="name@example.com" dir="ltr" style={{textAlign: 'left'}} autoComplete="email" />
+                </div>
+              </div>
+            </>
+          )}
+          
+          {mode === 'login' && (
+            <div className="auth-field">
+              <label htmlFor="auth-email">البريد الإلكتروني</label>
+              <input id="auth-email" type="email" value={form.email} onChange={set('email')} placeholder="name@example.com" dir="ltr" style={{textAlign: 'left'}} autoFocus autoComplete="email" />
+            </div>
+          )}
+          
+          <div className="auth-field">
+            <label htmlFor="auth-password">كلمة المرور</label>
+            <div style={{position: 'relative'}}>
+              <input
+                id="auth-password"
+                type={showPass ? 'text' : 'password'}
+                value={form.password}
+                onChange={set('password')}
+                placeholder={mode === 'signup' ? '6 أحرف على الأقل' : '••••••••'}
+                dir="ltr"
+                style={{textAlign: 'left', paddingLeft: 40}}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass(!showPass)}
+                aria-label={showPass ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                style={{position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#7f8c8d', fontSize: 15}}
+              >
+                <i className={`fas ${showPass ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+              </button>
+            </div>
+          </div>
+          
+          {mode === 'signup' && (
+            <div className="auth-field">
+              <label htmlFor="auth-confirm">تأكيد كلمة المرور</label>
+              <input
+                id="auth-confirm"
+                type={showPass ? 'text' : 'password'}
+                value={form.confirm}
+                onChange={set('confirm')}
+                placeholder="أعد كتابة كلمة المرور"
+                dir="ltr"
+                style={{textAlign: 'left'}}
+                autoComplete="new-password"
+              />
+              <p className="auth-hint">
+                تُحفظ بياناتك وكلمة المرور (كبصمة مشفّرة) محلياً على هذا المتصفح فقط، ولا تُرسل إلى أي جهة خارجية.
+              </p>
+            </div>
+          )}
+          
+          <button type="submit" className="btn btn-primary auth-submit" disabled={busy}>
+            {busy
+              ? <i className="fas fa-spinner fa-spin"></i>
+              : <i className={`fas ${mode === 'signup' ? 'fa-user-plus' : 'fa-right-to-bracket'}`}></i>}
+            {mode === 'signup' ? 'فتح الحساب' : 'دخول'}
+          </button>
+        </form>
+        
+        <div className="auth-footer">
+          {mode === 'signup'
+            ? <>لديك حساب بالفعل؟ <a onClick={() => switchMode('login')}>سجّل الدخول</a></>
+            : <>ليس لديك حساب؟ <a onClick={() => switchMode('signup')}>افتح حساباً جديداً</a></>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ===== Sidebar =====
-function Sidebar({ current, setCurrent }) {
+function Sidebar({ current, setCurrent, user, onLogout }) {
   const items = [
     { id: 'dashboard', icon: 'home', label: 'الرئيسية' },
     { id: 'products', icon: 'box', label: 'المنتجات' },
@@ -173,6 +423,21 @@ function Sidebar({ current, setCurrent }) {
           <span>{item.label}</span>
         </div>
       ))}
+      <div className="user-box">
+        <div className="user-avatar" title={user.name}>{getInitials(user.name)}</div>
+        <div className="user-meta">
+          <strong>{user.name}</strong>
+          <small>{user.email}</small>
+        </div>
+        <button
+          className="logout-btn"
+          title="تسجيل الخروج"
+          aria-label="تسجيل الخروج"
+          onClick={() => { if (confirm('تسجيل الخروج من الحساب؟')) onLogout(); }}
+        >
+          <i className="fas fa-right-from-bracket"></i>
+        </button>
+      </div>
     </div>
   );
 }
@@ -807,7 +1072,7 @@ function Reports({ data }) {
 }
 
 // ===== Settings =====
-function Settings({ data, setData }) {
+function Settings({ data, setData, user, onLogout }) {
   const [form, setForm] = useState(data.settings);
   
   const save = () => {
@@ -818,7 +1083,10 @@ function Settings({ data, setData }) {
   const reset = () => {
     if (!confirm('⚠️ حذف جميع البيانات؟')) return;
     if (!confirm('تأكيد نهائي؟')) return;
-    try { localStorage.removeItem('radd-data'); } catch (e) { console.warn(e); }
+    try {
+      localStorage.removeItem('radd-data');
+      localStorage.removeItem(DATA_PREFIX + user.id);
+    } catch (e) { console.warn(e); }
     location.reload();
   };
   
@@ -851,6 +1119,29 @@ function Settings({ data, setData }) {
         <i className="fas fa-save"></i> حفظ
       </button>
       <hr style={{margin: '25px 0'}} />
+      <h4 style={{color:'#1e3a5f', marginBottom:15}}><i className="fas fa-id-card"></i> معلومات الحساب</h4>
+      <div className="form-grid">
+        <div className="form-group">
+          <label>الاسم</label>
+          <input readOnly value={user.name} />
+        </div>
+        <div className="form-group">
+          <label>البريد الإلكتروني</label>
+          <input readOnly value={user.email} dir="ltr" style={{textAlign: 'left'}} />
+        </div>
+        <div className="form-group">
+          <label>رقم الهاتف</label>
+          <input readOnly value={user.phone || '-'} />
+        </div>
+        <div className="form-group">
+          <label>تاريخ فتح الحساب</label>
+          <input readOnly value={formatDate(user.createdAt)} />
+        </div>
+      </div>
+      <button className="btn btn-danger" onClick={() => { if (confirm('تسجيل الخروج من الحساب؟')) onLogout(); }}>
+        <i className="fas fa-right-from-bracket"></i> تسجيل الخروج
+      </button>
+      <hr style={{margin: '25px 0'}} />
       <h4 style={{color:'#dc3545', marginBottom:15}}>منطقة الخطر</h4>
       <button className="btn btn-danger" onClick={reset}>
         <i className="fas fa-trash"></i> حذف جميع البيانات
@@ -859,9 +1150,9 @@ function Settings({ data, setData }) {
   );
 }
 
-// ===== Main App =====
-function App() {
-  const [data, setData] = useData();
+// ===== Workspace (بعد تسجيل الدخول) =====
+function Workspace({ user, onLogout }) {
+  const [data, setData] = useData(user.id, user.store);
   const [current, setCurrent] = useState('dashboard');
   
   const titles = {
@@ -882,14 +1173,14 @@ function App() {
       case 'invoices': return <InvoicesList data={data} setData={setData} />;
       case 'new-invoice': return <NewInvoice data={data} setData={setData} />;
       case 'reports': return <Reports data={data} />;
-      case 'settings': return <Settings data={data} setData={setData} />;
+      case 'settings': return <Settings data={data} setData={setData} user={user} onLogout={onLogout} />;
       default: return <Dashboard data={data} />;
     }
   };
   
   return (
     <>
-      <Sidebar current={current} setCurrent={setCurrent} />
+      <Sidebar current={current} setCurrent={setCurrent} user={user} onLogout={onLogout} />
       <div className="main">
         <div className="header">
           <h2>{titles[current]}</h2>
@@ -901,6 +1192,46 @@ function App() {
       </div>
     </>
   );
+}
+
+// ===== Main App =====
+function App() {
+  const [accounts, setAccounts] = useState(readAccounts);
+  const [user, setUser] = useState(() => {
+    try {
+      const session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      if (session && session.userId != null) {
+        return readAccounts().find(a => String(a.id) === String(session.userId)) || null;
+      }
+    } catch (e) { console.warn(e); }
+    return null;
+  });
+  
+  const startSession = (account) => {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: account.id })); } catch (e) { console.warn(e); }
+    setUser(account);
+  };
+  
+  const handleSignup = (account) => {
+    const list = [...accounts, account];
+    writeAccounts(list);
+    setAccounts(list);
+    startSession(account);
+  };
+  
+  const handleLogin = (account) => startSession(account);
+  
+  const handleLogout = () => {
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) { console.warn(e); }
+    setUser(null);
+  };
+  
+  if (!user) {
+    return <AuthScreen accounts={accounts} onLogin={handleLogin} onSignup={handleSignup} />;
+  }
+  
+  // key={user.id} يضمن تحميل بيانات الحساب الصحيح عند تبديل المستخدم
+  return <Workspace key={user.id} user={user} onLogout={handleLogout} />;
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(<App />);
