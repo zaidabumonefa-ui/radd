@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>رَدّ | نظام إدارة الأعمال</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Tajawal',sans-serif}
+body{background:#f5f7fa;color:#2c3e50;min-height:100vh}
+.sidebar{position:fixed;right:0;top:0;width:260px;height:100vh;background:linear-gradient(180deg,#1e3a5f 0%,#0d253f 100%);color:white;padding:20px 0;box-shadow:-2px 0 10px rgba(0,0,0,0.1);z-index:100;overflow-y:auto}
+.logo{text-align:center;padding:20px;border-bottom:1px solid rgba(255,255,255,0.1)}
+.logo h1{font-size:32px;font-weight:900;color:#f39c12}
+.logo p{font-size:12px;opacity:0.7;margin-top:5px}
+.nav-item{padding:15px 25px;cursor:pointer;display:flex;align-items:center;gap:12px;transition:all 0.3s;border-right:3px solid transparent}
+.nav-item:hover{background:rgba(255,255,255,0.05)}
+.nav-item.active{background:rgba(243,156,18,0.15);border-right-color:#f39c12}
+.nav-item i{font-size:18px;width:25px}
+.main{margin-right:260px;padding:30px}
+.header{background:white;padding:20px 30px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,0.05);margin-bottom:25px;display:flex;justify-content:space-between;align-items:center}
+.header h2{color:#1e3a5f;font-size:24px}
+.header .date{color:#7f8c8d;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;margin-bottom:30px}
+.stat-card{background:white;padding:25px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,0.05);display:flex;justify-content:space-between;align-items:center;transition:transform 0.3s}
+.stat-card:hover{transform:translateY(-5px)}
+.stat-card .info h3{font-size:14px;color:#7f8c8d;margin-bottom:8px}
+.stat-card .info p{font-size:28px;font-weight:700;color:#1e3a5f}
+.stat-card .icon{width:60px;height:60px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px}
+.bg-green{background:#d4edda;color:#28a745}
+.bg-blue{background:#d1ecf1;color:#17a2b8}
+.bg-orange{background:#fff3cd;color:#f39c12}
+.bg-red{background:#f8d7da;color:#dc3545}
+.bg-purple{background:#e7d7f7;color:#9b59b6}
+.card{background:white;padding:25px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,0.05);margin-bottom:20px}
+.card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;padding-bottom:15px;border-bottom:1px solid #ecf0f1;flex-wrap:wrap;gap:10px}
+.card-header h3{color:#1e3a5f;font-size:20px}
+.btn{padding:10px 20px;border:none;border-radius:8px;cursor:pointer;font-weight:500;font-size:14px;transition:all 0.3s;display:inline-flex;align-items:center;gap:8px;font-family:'Tajawal',sans-serif}
+.btn-primary{background:#1e3a5f;color:white}
+.btn-primary:hover{background:#0d253f}
+.btn-success{background:#25D366;color:white}
+.btn-success:hover{background:#128C7E}
+.btn-danger{background:#dc3545;color:white}
+.btn-sm{padding:6px 12px;font-size:12px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin-bottom:20px}
+.form-group label{display:block;margin-bottom:6px;font-weight:500;color:#34495e;font-size:13px}
+.form-group input,.form-group select{width:100%;padding:10px 12px;border:1px solid #dfe6e9;border-radius:8px;font-size:14px;transition:border 0.3s;font-family:'Tajawal',sans-serif}
+.form-group input:focus,.form-group select:focus{outline:none;border-color:#1e3a5f}
+table{width:100%;border-collapse:collapse}
+th{background:#f8f9fa;padding:12px;text-align:right;font-weight:700;color:#1e3a5f;font-size:13px}
+td{padding:12px;border-bottom:1px solid #ecf0f1;font-size:14px}
+tr:hover{background:#f8f9fa}
+.invoice-item{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:10px;margin-bottom:10px;align-items:end}
+.invoice-total{background:#f8f9fa;padding:15px;border-radius:8px;display:flex;justify-content:space-between;margin-top:15px;font-size:18px;font-weight:700;color:#1e3a5f}
+.modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center}
+.modal.active{display:flex}
+.modal-content{background:white;padding:30px;border-radius:12px;max-width:500px;width:90%;max-height:90vh;overflow-y:auto}
+.report-tabs{display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap}
+.tab-btn{padding:10px 20px;border:2px solid #1e3a5f;background:white;color:#1e3a5f;border-radius:8px;cursor:pointer;font-weight:500;transition:all 0.3s;font-family:'Tajawal',sans-serif}
+.tab-btn.active{background:#1e3a5f;color:white}
+.chart-container{position:relative;height:350px;margin:20px 0;background:white;padding:20px;border-radius:12px}
+.report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin-bottom:20px}
+.report-metric{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;padding:20px;border-radius:12px}
+.report-metric.green{background:linear-gradient(135deg,#11998e 0%,#38ef7d 100%)}
+.report-metric.orange{background:linear-gradient(135deg,#f46b45 0%,#eea849 100%)}
+.report-metric.blue{background:linear-gradient(135deg,#2193b0 0%,#6dd5ed 100%)}
+.report-metric h4{font-size:13px;opacity:0.9;margin-bottom:8px}
+.report-metric p{font-size:24px;font-weight:700}
+.report-metric small{font-size:11px;opacity:0.8}
+.top-list{list-style:none}
+.top-list li{padding:12px;border-bottom:1px solid #ecf0f1;display:flex;justify-content:space-between;align-items:center}
+.top-list li:last-child{border-bottom:none}
+.top-list .rank{width:30px;height:30px;border-radius:50%;background:#1e3a5f;color:white;display:inline-flex;align-items:center;justify-content:center;font-weight:700;margin-left:10px}
+@media (max-width:768px){
+.sidebar{width:70px}
+.sidebar .logo p,.nav-item span{display:none}
+.nav-item{justify-content:center;padding:15px}
+.main{margin-right:70px;padding:15px}
+.invoice-item{grid-template-columns:1fr 1fr}
+}
+@media print{
+.sidebar,.btn,.report-tabs{display:none!important}
+.main{margin-right:0;padding:0}
+body{background:#fff}
+.card,.chart-container{box-shadow:none;border:1px solid #ddd;break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useMemo } = React;
+
+// ===== Helper Functions =====
+const formatCurrency = (amount, currency = '₪') => {
+  const n = Number(amount);
+  return `${(Number.isFinite(n) ? n : 0).toFixed(2)} ${currency}`;
+};
+const formatDate = (date) => {
+  const d = new Date(date);
+  return isNaN(d.getTime()) ? '-' : d.toLocaleDateString('ar-EG');
+};
+// يحوّل أي رقم هاتف إلى صيغة واتساب الدولية (فلسطين افتراضياً)
+const normalizePhone = (raw) => {
+  let p = String(raw || '').replace(/\D/g, '');
+  if (!p) return '';
+  if (p.startsWith('00')) p = p.slice(2);
+  if (p.startsWith('0')) p = '970' + p.slice(1);
+  else if (!p.startsWith('970') && p.length === 9 && p.startsWith('5')) p = '970' + p;
+  return p;
+};
+
+// ===== Custom Hook: useData =====
+function useData() {
+  const [data, setData] = useState(() => {
+    const defaults = {
+      products: [], customers: [], invoices: [],
+      settings: { name: 'محلي', phone: '', address: 'الخليل - فلسطين', currency: '₪' }
+    };
+    try {
+      const saved = localStorage.getItem('radd-data');
+      if (!saved) return defaults;
+      const parsed = JSON.parse(saved);
+      return {
+        products: Array.isArray(parsed.products) ? parsed.products : [],
+        customers: Array.isArray(parsed.customers) ? parsed.customers : [],
+        invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+        settings: { ...defaults.settings, ...(parsed.settings || {}) }
+      };
+    } catch (e) {
+      console.warn('تعذّر قراءة البيانات المحفوظة، سيتم البدء ببيانات فارغة', e);
+      return defaults;
+    }
+  });
+  
+  useEffect(() => {
+    try {
+      localStorage.setItem('radd-data', JSON.stringify(data));
+    } catch (e) {
+      console.warn('تعذّر حفظ البيانات في المتصفح', e);
+    }
+  }, [data]);
+  
+  return [data, setData];
+}
+
+// ===== Sidebar =====
+function Sidebar({ current, setCurrent }) {
+  const items = [
+    { id: 'dashboard', icon: 'home', label: 'الرئيسية' },
+    { id: 'products', icon: 'box', label: 'المنتجات' },
+    { id: 'customers', icon: 'users', label: 'العملاء' },
+    { id: 'invoices', icon: 'file-invoice', label: 'الفواتير' },
+    { id: 'new-invoice', icon: 'plus-circle', label: 'فاتورة جديدة' },
+    { id: 'reports', icon: 'chart-line', label: 'التقارير' },
+    { id: 'settings', icon: 'cog', label: 'الإعدادات' }
+  ];
+  
+  return (
+    <div className="sidebar">
+      <div className="logo">
+        <h1>رَدّ</h1>
+        <p>نظام إدارة الأعمال</p>
+      </div>
+      {items.map(item => (
+        <div key={item.id} className={`nav-item ${current === item.id ? 'active' : ''}`} onClick={() => setCurrent(item.id)}>
+          <i className={`fas fa-${item.icon}`}></i>
+          <span>{item.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ===== Dashboard =====
+function Dashboard({ data }) {
+  const totalSales = data.invoices.reduce((s, i) => s + (Number(i.total) || 0), 0);
+  const todaySales = data.invoices
+    .filter(i => new Date(i.date).toDateString() === new Date().toDateString())
+    .reduce((s, i) => s + (Number(i.total) || 0), 0);
+  
+  return (
+    <>
+      <div className="stats">
+        <div className="stat-card">
+          <div className="info"><h3>إجمالي المبيعات</h3><p>{formatCurrency(totalSales, data.settings.currency)}</p></div>
+          <div className="icon bg-green"><i className="fas fa-coins"></i></div>
+        </div>
+        <div className="stat-card">
+          <div className="info"><h3>مبيعات اليوم</h3><p>{formatCurrency(todaySales, data.settings.currency)}</p></div>
+          <div className="icon bg-blue"><i className="fas fa-calendar-day"></i></div>
+        </div>
+        <div className="stat-card">
+          <div className="info"><h3>عدد الفواتير</h3><p>{data.invoices.length}</p></div>
+          <div className="icon bg-orange"><i className="fas fa-file-invoice"></i></div>
+        </div>
+        <div className="stat-card">
+          <div className="info"><h3>العملاء</h3><p>{data.customers.length}</p></div>
+          <div className="icon bg-purple"><i className="fas fa-users"></i></div>
+        </div>
+      </div>
+      
+      <div className="card">
+        <div className="card-header"><h3>آخر الفواتير</h3></div>
+        <table>
+          <thead><tr><th>الرقم</th><th>العميل</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
+          <tbody>
+            {data.invoices.length === 0 ? (
+              <tr><td colSpan="4" style={{textAlign:'center', color:'#95a5a6'}}>لا توجد فواتير بعد</td></tr>
+            ) : data.invoices.slice(-5).reverse().map(inv => (
+              <tr key={inv.id}>
+                <td>{inv.id}</td>
+                <td>{inv.customerName}</td>
+                <td>{formatCurrency(inv.total, data.settings.currency)}</td>
+                <td>{formatDate(inv.date)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+// ===== Products =====
+function Products({ data, setData }) {
+  const [showModal, setShowModal] = useState(false);
+  const [form, setForm] = useState({ name: '', price: '', stock: 0 });
+  
+  const save = () => {
+    if (!form.name.trim() || form.price === '') { alert('يرجى إدخال البيانات'); return; }
+    setData({
+      ...data,
+      products: [...data.products, {
+        id: Date.now(),
+        name: form.name.trim(),
+        price: parseFloat(form.price) || 0,
+        stock: parseInt(form.stock, 10) || 0
+      }]
+    });
+    setForm({ name: '', price: '', stock: 0 });
+    setShowModal(false);
+  };
+  
+  const deleteProduct = (id) => {
+    if (!confirm('حذف المنتج؟')) return;
+    setData({ ...data, products: data.products.filter(p => p.id !== id) });
+  };
+  
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h3>إدارة المنتجات</h3>
+        <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+          <i className="fas fa-plus"></i> إضافة منتج
+        </button>
+      </div>
+      <table>
+        <thead><tr><th>الاسم</th><th>السعر</th><th>المخزون</th><th>الإجراءات</th></tr></thead>
+        <tbody>
+          {data.products.length === 0 ? (
+            <tr><td colSpan="4" style={{textAlign:'center', color:'#95a5a6'}}>لا توجد منتجات</td></tr>
+          ) : data.products.map(p => (
+            <tr key={p.id}>
+              <td>{p.name}</td>
+              <td>{formatCurrency(p.price, data.settings.currency)}</td>
+              <td style={p.stock <= 0 ? {color:'#dc3545', fontWeight:700} : null}>{p.stock}</td>
+              <td><button className="btn btn-danger btn-sm" onClick={() => deleteProduct(p.id)}><i className="fas fa-trash"></i></button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      
+      {showModal && (
+        <div className="modal active" onClick={e => { if (e.target === e.currentTarget) setShowModal(false); }}>
+          <div className="modal-content">
+            <h3 style={{marginBottom:20}}>إضافة منتج</h3>
+            <div className="form-group" style={{marginBottom:15}}>
+              <label>اسم المنتج</label>
+              <input value={form.name} onChange={e => setForm({...form, name: e.target.value})} />
+            </div>
+            <div className="form-group" style={{marginBottom:15}}>
+              <label>السعر</label>
+              <input type="number" step="0.01" value={form.price} onChange={e => setForm({...form, price: e.target.value})} />
+            </div>
+            <div className="form-group" style={{marginBottom:20}}>
+              <label>المخزون</label>
+              <input type="number" value={form.stock} onChange={e => setForm({...form, stock: e.target.value})} />
+            </div>
+            <div style={{display:'flex', gap:10}}>
+              <button className="btn btn-primary" onClick={save}>حفظ</button>
+              <button className="btn btn-danger" onClick={() => setShowModal(false)}>إلغاء</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ===== Customers =====
+function Customers({ data, setData }) {
+  const [showModal, setShowModal] = useState(false);
+  const [form, setForm] = useState({ name: '', phone: '', address: '' });
+  
+  const save = () => {
+    if (!form.name.trim()) { alert('أدخل اسم العميل'); return; }
+    setData({ ...data, customers: [...data.customers, {
+      id: Date.now(),
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      address: form.address.trim()
+    }] });
+    setForm({ name: '', phone: '', address: '' });
+    setShowModal(false);
+  };
+  
+  const deleteCustomer = (id) => {
+    if (!confirm('حذف العميل؟')) return;
+    setData({ ...data, customers: data.customers.filter(c => c.id !== id) });
+  };
+  
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h3>إدارة العملاء</h3>
+        <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+          <i className="fas fa-plus"></i> إضافة عميل
+        </button>
+      </div>
+      <table>
+        <thead><tr><th>الاسم</th><th>الهاتف</th><th>العنوان</th><th>الإجراءات</th></tr></thead>
+        <tbody>
+          {data.customers.length === 0 ? (
+            <tr><td colSpan="4" style={{textAlign:'center', color:'#95a5a6'}}>لا يوجد عملاء</td></tr>
+          ) : data.customers.map(c => (
+            <tr key={c.id}>
+              <td>{c.name}</td>
+              <td>{c.phone || '-'}</td>
+              <td>{c.address || '-'}</td>
+              <td><button className="btn btn-danger btn-sm" onClick={() => deleteCustomer(c.id)}><i className="fas fa-trash"></i></button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      
+      {showModal && (
+        <div className="modal active" onClick={e => { if (e.target === e.currentTarget) setShowModal(false); }}>
+          <div className="modal-content">
+            <h3 style={{marginBottom:20}}>إضافة عميل</h3>
+            <div className="form-group" style={{marginBottom:15}}>
+              <label>الاسم</label>
+              <input value={form.name} onChange={e => setForm({...form, name: e.target.value})} />
+            </div>
+            <div className="form-group" style={{marginBottom:15}}>
+              <label>الهاتف</label>
+              <input value={form.phone} onChange={e => setForm({...form, phone: e.target.value})} placeholder="97059XXXXXXX" />
+            </div>
+            <div className="form-group" style={{marginBottom:20}}>
+              <label>العنوان</label>
+              <input value={form.address} onChange={e => setForm({...form, address: e.target.value})} />
+            </div>
+            <div style={{display:'flex', gap:10}}>
+              <button className="btn btn-primary" onClick={save}>حفظ</button>
+              <button className="btn btn-danger" onClick={() => setShowModal(false)}>إلغاء</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ===== New Invoice =====
+function NewInvoice({ data, setData }) {
+  const [customerId, setCustomerId] = useState('');
+  const [phone, setPhone] = useState('');
+  const [items, setItems] = useState([{ productId: '', qty: 1, price: 0 }]);
+  
+  const customer = data.customers.find(c => String(c.id) === String(customerId));
+  
+  useEffect(() => {
+    setPhone(customer ? (customer.phone || '') : '');
+  }, [customerId]);
+  
+  const updateItem = (idx, field, value) => {
+    setItems(prev => prev.map((item, i) => {
+      if (i !== idx) return item;
+      const next = { ...item, [field]: value };
+      if (field === 'productId') {
+        const prod = data.products.find(p => String(p.id) === String(value));
+        next.price = prod ? prod.price : 0;
+      }
+      return next;
+    }));
+  };
+  
+  const addItem = () => setItems([...items, { productId: '', qty: 1, price: 0 }]);
+  const removeItem = (idx) => { if (items.length > 1) setItems(items.filter((_, i) => i !== idx)); };
+  
+  // الإجمالي يُحسب من البنود الصالحة فقط (التي تم اختيار منتج لها)
+  const total = items
+    .filter(i => i.productId)
+    .reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
+  
+  const save = (sendWhatsApp = false) => {
+    const validItems = items
+      .filter(i => i.productId && Number(i.qty) > 0)
+      .map(i => {
+        const prod = data.products.find(p => String(p.id) === String(i.productId));
+        const qty = Number(i.qty) || 0;
+        const price = Number(i.price) || 0;
+        return { productId: prod ? prod.id : null, name: prod ? prod.name : 'منتج', qty, price, total: qty * price };
+      });
+    
+    if (validItems.length === 0) { alert('أضف بنداً واحداً على الأقل'); return; }
+    
+    const waPhone = normalizePhone(phone);
+    if (sendWhatsApp && !waPhone) { alert('أدخل رقم الهاتف لإرسال الفاتورة عبر واتساب'); return; }
+    
+    // تجميع الكميات حسب المنتج (يدعم تكرار نفس المنتج في أكثر من بند)
+    const qtyByProduct = {};
+    validItems.forEach(i => {
+      const key = String(i.productId);
+      qtyByProduct[key] = (qtyByProduct[key] || 0) + i.qty;
+    });
+    
+    const shortages = Object.keys(qtyByProduct)
+      .map(key => {
+        const prod = data.products.find(p => String(p.id) === key);
+        if (!prod) return null;
+        const available = Number(prod.stock) || 0;
+        return qtyByProduct[key] > available
+          ? `${prod.name}: متاح ${available}، مطلوب ${qtyByProduct[key]}`
+          : null;
+      })
+      .filter(Boolean);
+    
+    if (shortages.length > 0 &&
+        !confirm('⚠️ الكمية أكبر من المخزون المتاح:\n\n' + shortages.join('\n') + '\n\nهل تريد المتابعة؟')) {
+      return;
+    }
+    
+    const invoice = {
+      id: 'INV-' + Date.now(),
+      date: new Date().toISOString(),
+      customerName: customer ? customer.name : 'عميل نقدي',
+      phone: waPhone || phone.trim(),
+      items: validItems,
+      total
+    };
+    
+    if (sendWhatsApp) {
+      let msg = `🧾 *فاتورة ${data.settings.name}*\n`;
+      msg += `رقم: ${invoice.id}\nالعميل: ${invoice.customerName}\n`;
+      msg += `التاريخ: ${formatDate(invoice.date)}\n━━━━━━━━━━━━━━━\n`;
+      invoice.items.forEach(i => {
+        msg += `• ${i.name} × ${i.qty} = ${i.total.toFixed(2)} ${data.settings.currency}\n`;
+      });
+      msg += `━━━━━━━━━━━━━━━\n💰 *الإجمالي: ${invoice.total.toFixed(2)} ${data.settings.currency}*\n`;
+      msg += `\nشكراً لتعاملكم معنا 🌹`;
+      
+      // يُفتح مباشرة ضمن نقرة المستخدم حتى لا يحجبه مانع النوافذ المنبثقة
+      window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+    
+    const newProducts = data.products.map(p => {
+      const qty = qtyByProduct[String(p.id)];
+      return qty ? { ...p, stock: Math.max(0, (Number(p.stock) || 0) - qty) } : p;
+    });
+    
+    setData({ ...data, invoices: [...data.invoices, invoice], products: newProducts });
+    
+    setCustomerId('');
+    setPhone('');
+    setItems([{ productId: '', qty: 1, price: 0 }]);
+    alert(sendWhatsApp ? '✅ تم حفظ الفاتورة وإرسالها' : '✅ تم حفظ الفاتورة');
+  };
+  
+  return (
+    <div className="card">
+      <div className="card-header"><h3>إنشاء فاتورة جديدة</h3></div>
+      <div className="form-grid">
+        <div className="form-group">
+          <label>العميل</label>
+          <select value={customerId} onChange={e => setCustomerId(e.target.value)}>
+            <option value="">-- اختر عميل --</option>
+            {data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div className="form-group">
+          <label>رقم الهاتف (واتساب)</label>
+          <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="97059XXXXXXX" />
+        </div>
+      </div>
+      
+      <h4 style={{margin: '20px 0 10px', color: '#1e3a5f'}}>بنود الفاتورة</h4>
+      {items.map((item, idx) => (
+        <div key={idx} className="invoice-item">
+          <div className="form-group">
+            <label>المنتج</label>
+            <select value={item.productId} onChange={e => updateItem(idx, 'productId', e.target.value)}>
+              <option value="">-- اختر --</option>
+              {data.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label>الكمية</label>
+            <input type="number" min="1" value={item.qty} onChange={e => updateItem(idx, 'qty', parseFloat(e.target.value) || 0)} />
+          </div>
+          <div className="form-group">
+            <label>السعر</label>
+            <input type="number" step="0.01" value={item.price} onChange={e => updateItem(idx, 'price', parseFloat(e.target.value) || 0)} />
+          </div>
+          <div className="form-group">
+            <label>الإجمالي</label>
+            <input readOnly value={((Number(item.qty) || 0) * (Number(item.price) || 0)).toFixed(2)} />
+          </div>
+          <button className="btn btn-danger btn-sm" onClick={() => removeItem(idx)}>
+            <i className="fas fa-trash"></i>
+          </button>
+        </div>
+      ))}
+      <button className="btn btn-primary" onClick={addItem} style={{marginTop:10}}>
+        <i className="fas fa-plus"></i> إضافة بند
+      </button>
+      
+      <div className="invoice-total">
+        <span>الإجمالي الكلي:</span>
+        <span>{formatCurrency(total, data.settings.currency)}</span>
+      </div>
+      
+      <div style={{marginTop: 20, display: 'flex', gap: 10, flexWrap: 'wrap'}}>
+        <button className="btn btn-success" onClick={() => save(true)}>
+          <i className="fab fa-whatsapp"></i> حفظ وإرسال واتساب
+        </button>
+        <button className="btn btn-primary" onClick={() => save(false)}>
+          <i className="fas fa-save"></i> حفظ فقط
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ===== Invoices List =====
+function InvoicesList({ data, setData }) {
+  const deleteInvoice = (inv) => {
+    if (!confirm('حذف الفاتورة؟ سيتم إرجاع الكميات إلى المخزون.')) return;
+    
+    // إرجاع كميات الفاتورة إلى المخزون (بالمعرّف، أو بالاسم للفواتير القديمة)
+    const restoredProducts = data.products.map(p => {
+      const qty = inv.items
+        .filter(it => it.productId != null
+          ? String(it.productId) === String(p.id)
+          : it.name === p.name)
+        .reduce((s, it) => s + (Number(it.qty) || 0), 0);
+      return qty ? { ...p, stock: (Number(p.stock) || 0) + qty } : p;
+    });
+    
+    setData({
+      ...data,
+      invoices: data.invoices.filter(i => i.id !== inv.id),
+      products: restoredProducts
+    });
+  };
+  
+  return (
+    <div className="card">
+      <div className="card-header"><h3>جميع الفواتير</h3></div>
+      <table>
+        <thead><tr><th>الرقم</th><th>العميل</th><th>المبلغ</th><th>التاريخ</th><th>الإجراءات</th></tr></thead>
+        <tbody>
+          {data.invoices.length === 0 ? (
+            <tr><td colSpan="5" style={{textAlign:'center', color:'#95a5a6'}}>لا توجد فواتير</td></tr>
+          ) : data.invoices.slice().reverse().map(inv => (
+            <tr key={inv.id}>
+              <td>{inv.id}</td>
+              <td>{inv.customerName}</td>
+              <td>{formatCurrency(inv.total, data.settings.currency)}</td>
+              <td>{formatDate(inv.date)}</td>
+              <td><button className="btn btn-danger btn-sm" onClick={() => deleteInvoice(inv)}><i className="fas fa-trash"></i></button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ===== Reports (التقارير اليومية/الأسبوعية/الشهرية) =====
+function Reports({ data }) {
+  const [period, setPeriod] = useState('daily');
+  const canvasRef = React.useRef(null);
+  const chartRef = React.useRef(null);
+  const { invoices, settings } = data;
+  
+  const reportData = useMemo(() => {
+    const now = new Date();
+    let filtered = [], labels = [], salesData = [], prevPeriodSales = 0;
+    
+    if (period === 'daily') {
+      const today = now.toDateString();
+      filtered = invoices.filter(i => new Date(i.date).toDateString() === today);
+      labels = Array.from({length: 24}, (_, h) => `${h}:00`);
+      salesData = labels.map((_, h) => 
+        filtered.filter(i => new Date(i.date).getHours() === h).reduce((s, i) => s + (Number(i.total) || 0), 0)
+      );
+      const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1);
+      prevPeriodSales = invoices
+        .filter(i => new Date(i.date).toDateString() === yesterday.toDateString())
+        .reduce((s, i) => s + (Number(i.total) || 0), 0);
+    } else if (period === 'weekly') {
+      const weekAgo = new Date(now); weekAgo.setDate(weekAgo.getDate() - 7);
+      filtered = invoices.filter(i => new Date(i.date) >= weekAgo);
+      for (let d = 6; d >= 0; d--) {
+        const date = new Date(now); date.setDate(date.getDate() - d);
+        const dateStr = date.toDateString();
+        labels.push(date.toLocaleDateString('ar-EG', {weekday: 'short', day: 'numeric'}));
+        salesData.push(filtered.filter(i => new Date(i.date).toDateString() === dateStr).reduce((s, i) => s + (Number(i.total) || 0), 0));
+      }
+      const twoWeeksAgo = new Date(now); twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+      prevPeriodSales = invoices
+        .filter(i => new Date(i.date) >= twoWeeksAgo && new Date(i.date) < weekAgo)
+        .reduce((s, i) => s + (Number(i.total) || 0), 0);
+    } else {
+      const monthAgo = new Date(now); monthAgo.setMonth(monthAgo.getMonth() - 1);
+      filtered = invoices.filter(i => new Date(i.date) >= monthAgo);
+      const daysInMonth = Math.ceil((now - monthAgo) / (1000 * 60 * 60 * 24));
+      for (let d = daysInMonth - 1; d >= 0; d--) {
+        const date = new Date(now); date.setDate(date.getDate() - d);
+        const dateStr = date.toDateString();
+        labels.push(date.getDate());
+        salesData.push(filtered.filter(i => new Date(i.date).toDateString() === dateStr).reduce((s, i) => s + (Number(i.total) || 0), 0));
+      }
+      const twoMonthsAgo = new Date(now); twoMonthsAgo.setMonth(twoMonthsAgo.getMonth() - 2);
+      prevPeriodSales = invoices
+        .filter(i => new Date(i.date) >= twoMonthsAgo && new Date(i.date) < monthAgo)
+        .reduce((s, i) => s + (Number(i.total) || 0), 0);
+    }
+    
+    const totalSales = filtered.reduce((s, i) => s + (Number(i.total) || 0), 0);
+    const avgInvoice = filtered.length > 0 ? totalSales / filtered.length : 0;
+    const change = prevPeriodSales > 0 ? ((totalSales - prevPeriodSales) / prevPeriodSales * 100).toFixed(1) : 0;
+    
+    const productSales = {};
+    filtered.forEach(inv => (inv.items || []).forEach(item => {
+      productSales[item.name] = (productSales[item.name] || 0) + (Number(item.total) || 0);
+    }));
+    const topProducts = Object.entries(productSales).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    
+    const customerSales = {};
+    filtered.forEach(inv => {
+      if (inv.customerName !== 'عميل نقدي') {
+        customerSales[inv.customerName] = (customerSales[inv.customerName] || 0) + (Number(inv.total) || 0);
+      }
+    });
+    const topCustomers = Object.entries(customerSales).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    
+    return { filtered, labels, salesData, totalSales, avgInvoice, change, topProducts, topCustomers };
+  }, [period, invoices]);
+  
+  useEffect(() => {
+    if (!canvasRef.current) return;
+    if (chartRef.current) { chartRef.current.destroy(); chartRef.current = null; }
+    
+    const ctx = canvasRef.current.getContext('2d');
+    chartRef.current = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: reportData.labels,
+        datasets: [{
+          label: 'المبيعات',
+          data: reportData.salesData,
+          borderColor: '#1e3a5f',
+          backgroundColor: 'rgba(30, 58, 95, 0.1)',
+          borderWidth: 3,
+          fill: true,
+          tension: 0.4,
+          pointBackgroundColor: '#f39c12',
+          pointBorderColor: '#1e3a5f',
+          pointRadius: 5,
+          pointHoverRadius: 7
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            rtl: true,
+            titleFont: { family: 'Tajawal' },
+            bodyFont: { family: 'Tajawal' },
+            callbacks: { label: (ctx) => `${ctx.parsed.y.toFixed(2)} ${settings.currency}` }
+          }
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { font: { family: 'Tajawal' } } },
+          x: { ticks: { font: { family: 'Tajawal' } } }
+        }
+      }
+    });
+    
+    return () => { if (chartRef.current) { chartRef.current.destroy(); chartRef.current = null; } };
+  }, [reportData, settings.currency]);
+  
+  const periodLabels = { daily: 'اليوم', weekly: 'الأسبوع', monthly: 'الشهر' };
+  
+  return (
+    <>
+      <div className="card">
+        <div className="card-header"><h3><i className="fas fa-chart-line"></i> التقارير والإحصائيات</h3></div>
+        
+        <div className="report-tabs">
+          <button className={`tab-btn ${period === 'daily' ? 'active' : ''}`} onClick={() => setPeriod('daily')}>
+            <i className="fas fa-calendar-day"></i> يومي
+          </button>
+          <button className={`tab-btn ${period === 'weekly' ? 'active' : ''}`} onClick={() => setPeriod('weekly')}>
+            <i className="fas fa-calendar-week"></i> أسبوعي
+          </button>
+          <button className={`tab-btn ${period === 'monthly' ? 'active' : ''}`} onClick={() => setPeriod('monthly')}>
+            <i className="fas fa-calendar-alt"></i> شهري
+          </button>
+        </div>
+        
+        <div className="report-grid">
+          <div className="report-metric green">
+            <h4>إجمالي المبيعات ({periodLabels[period]})</h4>
+            <p>{formatCurrency(reportData.totalSales, settings.currency)}</p>
+            <small>{reportData.change > 0 ? '📈' : '📉'} {Math.abs(reportData.change)}% مقارنة بالفترة السابقة</small>
+          </div>
+          <div className="report-metric blue">
+            <h4>عدد الفواتير</h4>
+            <p>{reportData.filtered.length}</p>
+            <small>فاتورة في {periodLabels[period]}</small>
+          </div>
+          <div className="report-metric orange">
+            <h4>متوسط قيمة الفاتورة</h4>
+            <p>{formatCurrency(reportData.avgInvoice, settings.currency)}</p>
+            <small>لكل عملية بيع</small>
+          </div>
+          <div className="report-metric">
+            <h4>عدد المنتجات المباعة</h4>
+            <p>{reportData.filtered.reduce((s, i) => s + (i.items || []).reduce((a, b) => a + (Number(b.qty) || 0), 0), 0)}</p>
+            <small>وحدة مباعة</small>
+          </div>
+        </div>
+        
+        <div className="chart-container">
+          <canvas ref={canvasRef}></canvas>
+        </div>
+      </div>
+      
+      <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20}}>
+        <div className="card">
+          <div className="card-header"><h3><i className="fas fa-trophy"></i> أفضل المنتجات مبيعاً</h3></div>
+          {reportData.topProducts.length === 0 ? (
+            <p style={{textAlign:'center', color:'#95a5a6', padding:20}}>لا توجد بيانات</p>
+          ) : (
+            <ul className="top-list">
+              {reportData.topProducts.map((p, i) => (
+                <li key={i}>
+                  <div style={{display:'flex', alignItems:'center'}}>
+                    <span className="rank">{i + 1}</span>
+                    <span>{p[0]}</span>
+                  </div>
+                  <strong style={{color:'#28a745'}}>{formatCurrency(p[1], settings.currency)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        
+        <div className="card">
+          <div className="card-header"><h3><i className="fas fa-star"></i> أفضل العملاء</h3></div>
+          {reportData.topCustomers.length === 0 ? (
+            <p style={{textAlign:'center', color:'#95a5a6', padding:20}}>لا توجد بيانات</p>
+          ) : (
+            <ul className="top-list">
+              {reportData.topCustomers.map((c, i) => (
+                <li key={i}>
+                  <div style={{display:'flex', alignItems:'center'}}>
+                    <span className="rank">{i + 1}</span>
+                    <span>{c[0]}</span>
+                  </div>
+                  <strong style={{color:'#28a745'}}>{formatCurrency(c[1], settings.currency)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      
+      <div className="card">
+        <div className="card-header"><h3><i className="fas fa-file-export"></i> تصدير التقرير</h3></div>
+        <button className="btn btn-primary" onClick={() => window.print()}>
+          <i className="fas fa-print"></i> طباعة التقرير
+        </button>
+      </div>
+    </>
+  );
+}
+
+// ===== Settings =====
+function Settings({ data, setData }) {
+  const [form, setForm] = useState(data.settings);
+  
+  const save = () => {
+    setData({ ...data, settings: form });
+    alert('✅ تم الحفظ');
+  };
+  
+  const reset = () => {
+    if (!confirm('⚠️ حذف جميع البيانات؟')) return;
+    if (!confirm('تأكيد نهائي؟')) return;
+    try { localStorage.removeItem('radd-data'); } catch (e) { console.warn(e); }
+    location.reload();
+  };
+  
+  return (
+    <div className="card">
+      <div className="card-header"><h3>إعدادات المحل</h3></div>
+      <div className="form-grid">
+        <div className="form-group">
+          <label>اسم المحل</label>
+          <input value={form.name} onChange={e => setForm({...form, name: e.target.value})} />
+        </div>
+        <div className="form-group">
+          <label>الهاتف</label>
+          <input value={form.phone} onChange={e => setForm({...form, phone: e.target.value})} />
+        </div>
+        <div className="form-group">
+          <label>العنوان</label>
+          <input value={form.address} onChange={e => setForm({...form, address: e.target.value})} />
+        </div>
+        <div className="form-group">
+          <label>العملة</label>
+          <select value={form.currency} onChange={e => setForm({...form, currency: e.target.value})}>
+            <option value="₪">شيكل (₪)</option>
+            <option value="$">دولار ($)</option>
+            <option value="د.أ">دينار (د.أ)</option>
+          </select>
+        </div>
+      </div>
+      <button className="btn btn-primary" onClick={save}>
+        <i className="fas fa-save"></i> حفظ
+      </button>
+      <hr style={{margin: '25px 0'}} />
+      <h4 style={{color:'#dc3545', marginBottom:15}}>منطقة الخطر</h4>
+      <button className="btn btn-danger" onClick={reset}>
+        <i className="fas fa-trash"></i> حذف جميع البيانات
+      </button>
+    </div>
+  );
+}
+
+// ===== Main App =====
+function App() {
+  const [data, setData] = useData();
+  const [current, setCurrent] = useState('dashboard');
+  
+  const titles = {
+    'dashboard': 'لوحة التحكم',
+    'products': 'إدارة المنتجات',
+    'customers': 'إدارة العملاء',
+    'invoices': 'الفواتير',
+    'new-invoice': 'فاتورة جديدة',
+    'reports': 'التقارير والإحصائيات',
+    'settings': 'الإعدادات'
+  };
+  
+  const renderContent = () => {
+    switch(current) {
+      case 'dashboard': return <Dashboard data={data} />;
+      case 'products': return <Products data={data} setData={setData} />;
+      case 'customers': return <Customers data={data} setData={setData} />;
+      case 'invoices': return <InvoicesList data={data} setData={setData} />;
+      case 'new-invoice': return <NewInvoice data={data} setData={setData} />;
+      case 'reports': return <Reports data={data} />;
+      case 'settings': return <Settings data={data} setData={setData} />;
+      default: return <Dashboard data={data} />;
+    }
+  };
+  
+  return (
+    <>
+      <Sidebar current={current} setCurrent={setCurrent} />
+      <div className="main">
+        <div className="header">
+          <h2>{titles[current]}</h2>
+          <div className="date">{new Date().toLocaleDateString('ar-EG', {
+            weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+          })}</div>
+        </div>
+        {renderContent()}
+      </div>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
