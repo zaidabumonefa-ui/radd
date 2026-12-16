@@ -1066,12 +1066,20 @@ function Orders({ data, setData }) {
         const fresh = incoming
           .filter(o => o && o.id && !existing.has(String(o.id)))
           .map(o => {
+            const siteProducts = dataRef.current.products || [];
             const items = (Array.isArray(o.items) ? o.items : [])
               .filter(i => i && i.name && Number(i.qty) > 0)
               .map(i => {
                 const qty = Number(i.qty) || 0;
                 const price = Number(i.price) || 0;
-                return { productId: i.productId != null ? i.productId : null, name: String(i.name), qty, price, total: qty * price };
+                // نطابق المنتج مع منتجات الموقع بالمعرّف ثم بالاسم حتى يعمل خصم المخزون لاحقاً عند التسليم اليدوي
+                const siteProd = (i.productId != null && siteProducts.find(p => String(p.id) === String(i.productId)))
+                  || siteProducts.find(p => p.name === i.name);
+                return {
+                  productId: siteProd ? siteProd.id : null,
+                  name: siteProd ? siteProd.name : String(i.name),
+                  qty, price, total: qty * price
+                };
               });
             const total = items.reduce((s, i) => s + i.total, 0);
             const now = new Date().toISOString();
