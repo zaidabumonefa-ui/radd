@@ -203,7 +203,10 @@ function useData(userId, storeName) {
         try {
           const parsed = JSON.parse(legacy);
           localStorage.setItem('radd-legacy-claimed', '1');
-          return normalize(parsed, fallback);
+          const normalized = normalize(parsed, fallback);
+          // اسم المحل المُدخل عند فتح الحساب أولى من الاسم القديم الافتراضي
+          if (storeName && storeName.trim()) normalized.settings.name = storeName.trim();
+          return normalized;
         } catch (e) { /* تجاهل البيانات القديمة التالفة */ }
       }
       return fallback;
