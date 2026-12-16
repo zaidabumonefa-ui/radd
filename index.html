@@ -1133,8 +1133,9 @@ function Orders({ data, setData }) {
   }, [bridgeUrl, bridgeEnabled, autoReply, bridgeRetry]);
   
   const counts = useMemo(() => {
-    const c = { all: orders.length, new: 0, preparing: 0, ready: 0, delivered: 0, cancelled: 0 };
-    orders.forEach(o => { c[o.status] = (c[o.status] || 0) + 1; });
+    const c = { all: orders.length, active: 0, new: 0, preparing: 0, ready: 0, delivered: 0, cancelled: 0 };
+    orders.forEach(o => { if (c[o.status] !== undefined) c[o.status] += 1; });
+    c.active = c.new + c.preparing + c.ready;
     return c;
   }, [orders]);
   
