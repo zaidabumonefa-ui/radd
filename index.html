@@ -251,13 +251,14 @@ const copyText = async (text) => {
 };
 
 // ===== Custom Hook: useData =====
-function useData(userId, storeName) {
+function useData(userId, storeName, userPhone) {
   const key = DATA_PREFIX + userId;
   const makeDefaults = () => ({
     products: [], customers: [], invoices: [], orders: [],
     settings: {
       name: (storeName && storeName.trim()) ? storeName.trim() : 'محلي',
-      phone: '', address: 'الخليل - فلسطين', currency: '₪',
+      phone: (userPhone && userPhone.trim()) ? userPhone.trim() : '',
+      address: 'الخليل - فلسطين', currency: '₪',
       templates: { ...DEFAULT_TEMPLATES }
     }
   });
@@ -289,6 +290,7 @@ function useData(userId, storeName) {
           const normalized = normalize(parsed, fallback);
           // اسم المحل المُدخل عند فتح الحساب أولى من الاسم القديم الافتراضي
           if (storeName && storeName.trim()) normalized.settings.name = storeName.trim();
+          if (!normalized.settings.phone && userPhone && userPhone.trim()) normalized.settings.phone = userPhone.trim();
           return normalized;
         } catch (e) { /* تجاهل البيانات القديمة التالفة */ }
       }
@@ -1769,7 +1771,7 @@ function Settings({ data, setData, user, onLogout }) {
 
 // ===== Workspace (بعد تسجيل الدخول) =====
 function Workspace({ user, onLogout }) {
-  const [data, setData] = useData(user.id, user.store);
+  const [data, setData] = useData(user.id, user.store, user.phone);
   const [current, setCurrent] = useState('dashboard');
   
   const titles = {
