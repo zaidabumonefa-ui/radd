@@ -46,6 +46,13 @@ body{background:#f5f7fa;color:#2c3e50;min-height:100vh}
 .btn-success:hover{background:#128C7E}
 .btn-danger{background:#dc3545;color:white}
 .btn-sm{padding:6px 12px;font-size:12px}
+.btn-light{background:#eef2f7;color:#1e3a5f}
+.btn-light:hover{background:#dfe7f1}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap}
+.form-group textarea{width:100%;padding:10px 12px;border:1px solid #dfe6e9;border-radius:8px;font-size:14px;font-family:'Tajawal',sans-serif;line-height:1.7;resize:vertical;transition:border 0.3s}
+.form-group textarea:focus{outline:none;border-color:#1e3a5f}
+.order-search{margin-bottom:15px;max-width:340px}
+.prep-sheet{display:none}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin-bottom:20px}
 .form-group label{display:block;margin-bottom:6px;font-weight:500;color:#34495e;font-size:13px}
 .form-group input,.form-group select{width:100%;padding:10px 12px;border:1px solid #dfe6e9;border-radius:8px;font-size:14px;transition:border 0.3s;font-family:'Tajawal',sans-serif}
@@ -115,6 +122,9 @@ tr:hover{background:#f8f9fa}
 .main{margin-right:0;padding:0}
 body{background:#fff}
 .card,.chart-container{box-shadow:none;border:1px solid #ddd;break-inside:avoid}
+body.printing-prep .sidebar,body.printing-prep .main > *:not(.prep-sheet){display:none!important}
+body.printing-prep .main{margin-right:0;padding:0}
+body.printing-prep .prep-sheet{display:block!important}
 }
 </style>
 </head>
@@ -176,22 +186,95 @@ const writeAccounts = (list) => {
 const isValidEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
 const getInitials = (name) => (String(name || '').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('') || '؟').toUpperCase();
 
+// ===== Orders & Replies Helpers (الطلبات والردود) =====
+const PLATFORMS = [
+  { id: 'whatsapp', label: 'واتساب', icon: 'fa-brands fa-whatsapp', color: '#25D366' },
+  { id: 'facebook', label: 'فيسبوك', icon: 'fa-brands fa-facebook', color: '#1877F2' },
+  { id: 'instagram', label: 'إنستغرام', icon: 'fa-brands fa-instagram', color: '#E4405F' },
+  { id: 'messenger', label: 'ماسنجر', icon: 'fa-brands fa-facebook-messenger', color: '#0084FF' },
+  { id: 'tiktok', label: 'تيك توك', icon: 'fa-brands fa-tiktok', color: '#111111' },
+  { id: 'other', label: 'أخرى', icon: 'fas fa-comments', color: '#7f8c8d' }
+];
+const getPlatform = (id) => PLATFORMS.find(p => p.id === id) || PLATFORMS[PLATFORMS.length - 1];
+
+const ORDER_STATUSES = {
+  new: { label: 'جديد', color: '#0b5ed7', bg: '#e7f1ff' },
+  preparing: { label: 'قيد التجهيز', color: '#9a5b00', bg: '#fff3cd' },
+  ready: { label: 'جاهز', color: '#0f5132', bg: '#d1e7dd' },
+  delivered: { label: 'تم التسليم', color: '#495057', bg: '#e9ecef' },
+  cancelled: { label: 'ملغي', color: '#a71d2a', bg: '#f8d7da' }
+};
+const DEFAULT_TEMPLATES = {
+  new: 'مرحباً {name} 🌹\nوصلنا طلبك رقم {order} في {store}:\n{items}\n💰 الإجمالي: {total}\nسنبدأ بتجهيزه ونخبرك فور جاهزيته.',
+  preparing: 'مرحباً {name} 👨‍🍳\nطلبك رقم {order} قيد التجهيز الآن في {store}، سنخبرك فور جاهزيته.',
+  ready: 'مرحباً {name} ✅\nطلبك رقم {order} جاهز للاستلام من {store}!\n{items}\n💰 الإجمالي: {total}\nبانتظارك 🌹',
+  delivered: 'شكراً لك {name} 🌹\nنتمنى أن يكون طلبك من {store} قد أعجبك، نتشرف بخدمتك دائماً!',
+  cancelled: 'مرحباً {name}، نعتذر منك، تم إلغاء الطلب رقم {order}.\nلأي استفسار تواصل معنا في {store} 🌹'
+};
+const NEXT_ACTION = {
+  new: { next: 'preparing', label: 'بدء التجهيز', icon: 'fa-play' },
+  preparing: { next: 'ready', label: 'تم التجهيز', icon: 'fa-circle-check' },
+  ready: { next: 'delivered', label: 'تسليم وإنشاء فاتورة', icon: 'fa-hand-holding-dollar' }
+};
+const PREP_SHEET_STATUSES = ['new', 'preparing'];
+
+const renderTemplate = (tpl, order, settings) => {
+  const map = {
+    name: order.customerName || 'عميلنا العزيز',
+    store: (settings && settings.name) || 'المحل',
+    order: order.id || '',
+    items: (order.items || []).map(i => `• ${i.name} × ${i.qty}`).join('\n'),
+    total: formatCurrency(order.total, (settings && settings.currency) || '₪'),
+    currency: (settings && settings.currency) || '₪'
+  };
+  return String(tpl || '').replace(/\{(name|store|order|items|total|currency)\}/g, (m, key) => String(map[key]));
+};
+
+const copyText = async (text) => {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) { /* fallback below */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch (e) { return false; }
+};
+
 // ===== Custom Hook: useData =====
 function useData(userId, storeName) {
   const key = DATA_PREFIX + userId;
   const makeDefaults = () => ({
-    products: [], customers: [], invoices: [],
+    products: [], customers: [], invoices: [], orders: [],
     settings: {
       name: (storeName && storeName.trim()) ? storeName.trim() : 'محلي',
-      phone: '', address: 'الخليل - فلسطين', currency: '₪'
+      phone: '', address: 'الخليل - فلسطين', currency: '₪',
+      templates: { ...DEFAULT_TEMPLATES }
     }
   });
-  const normalize = (parsed, fallback) => ({
-    products: Array.isArray(parsed.products) ? parsed.products : [],
-    customers: Array.isArray(parsed.customers) ? parsed.customers : [],
-    invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
-    settings: { ...fallback.settings, ...(parsed.settings || {}) }
-  });
+  const normalize = (parsed, fallback) => {
+    const parsedSettings = parsed.settings || {};
+    return {
+      products: Array.isArray(parsed.products) ? parsed.products : [],
+      customers: Array.isArray(parsed.customers) ? parsed.customers : [],
+      invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+      settings: {
+        ...fallback.settings,
+        ...parsedSettings,
+        templates: { ...DEFAULT_TEMPLATES, ...(parsedSettings.templates || {}) }
+      }
+    };
+  };
   const [data, setData] = useState(() => {
     const fallback = makeDefaults();
     try {
@@ -409,6 +492,7 @@ function Sidebar({ current, setCurrent, user, onLogout }) {
     { id: 'products', icon: 'box', label: 'المنتجات' },
     { id: 'customers', icon: 'users', label: 'العملاء' },
     { id: 'invoices', icon: 'file-invoice', label: 'الفواتير' },
+    { id: 'orders', icon: 'inbox', label: 'الطلبات والردود' },
     { id: 'new-invoice', icon: 'plus-circle', label: 'فاتورة جديدة' },
     { id: 'reports', icon: 'chart-line', label: 'التقارير' },
     { id: 'settings', icon: 'cog', label: 'الإعدادات' }
@@ -451,6 +535,9 @@ function Dashboard({ data }) {
   const todaySales = data.invoices
     .filter(i => new Date(i.date).toDateString() === new Date().toDateString())
     .reduce((s, i) => s + (Number(i.total) || 0), 0);
+  const orders = data.orders || [];
+  const pendingOrders = orders.filter(o => o.status === 'new' || o.status === 'preparing').length;
+  const readyOrders = orders.filter(o => o.status === 'ready').length;
   
   return (
     <>
@@ -466,6 +553,14 @@ function Dashboard({ data }) {
         <div className="stat-card">
           <div className="info"><h3>عدد الفواتير</h3><p>{data.invoices.length}</p></div>
           <div className="icon bg-orange"><i className="fas fa-file-invoice"></i></div>
+        </div>
+        <div className="stat-card">
+          <div className="info">
+            <h3>طلبات بانتظار التجهيز</h3>
+            <p>{pendingOrders}</p>
+            {readyOrders > 0 && <small style={{color: '#28a745', fontSize: 12, fontWeight: 700}}>+ {readyOrders} جاهزة للتسليم</small>}
+          </div>
+          <div className="icon bg-red"><i className="fas fa-clipboard-list"></i></div>
         </div>
         <div className="stat-card">
           <div className="info"><h3>العملاء</h3><p>{data.customers.length}</p></div>
@@ -860,6 +955,505 @@ function InvoicesList({ data, setData }) {
   );
 }
 
+// ===== Orders & Replies (الطلبات والردود) =====
+function Orders({ data, setData }) {
+  const [filter, setFilter] = useState('active');
+  const [search, setSearch] = useState('');
+  const [expandedId, setExpandedId] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
+  const [showModal, setShowModal] = useState(false);
+  const [form, setForm] = useState({ platform: 'whatsapp', customerId: '', name: '', phone: '', notes: '', items: [{ productId: '', qty: 1, price: 0 }] });
+  
+  const orders = data.orders || [];
+  const templates = { ...DEFAULT_TEMPLATES, ...(data.settings.templates || {}) };
+  const currency = data.settings.currency;
+  
+  useEffect(() => {
+    const cleanup = () => document.body.classList.remove('printing-prep');
+    window.addEventListener('afterprint', cleanup);
+    return () => { window.removeEventListener('afterprint', cleanup); cleanup(); };
+  }, []);
+  
+  const counts = useMemo(() => {
+    const c = { all: orders.length, new: 0, preparing: 0, ready: 0, delivered: 0, cancelled: 0 };
+    orders.forEach(o => { c[o.status] = (c[o.status] || 0) + 1; });
+    return c;
+  }, [orders]);
+  
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders
+      .slice()
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .filter(o => {
+        if (filter === 'active') { if (!['new', 'preparing', 'ready'].includes(o.status)) return false; }
+        else if (filter !== 'all' && o.status !== filter) return false;
+        if (!q) return true;
+        const hay = [o.id, o.customerName, o.phone || '', (o.items || []).map(i => i.name).join(' ')].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+  }, [orders, filter, search]);
+  
+  const prepOrders = useMemo(
+    () => orders.filter(o => PREP_SHEET_STATUSES.includes(o.status)).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)),
+    [orders]
+  );
+  
+  // ===== نموذج الطلب الجديد =====
+  const updateItem = (idx, field, value) => {
+    setForm(f => {
+      const items = f.items.map((item, i) => {
+        if (i !== idx) return item;
+        const next = { ...item, [field]: value };
+        if (field === 'productId') {
+          const prod = data.products.find(p => String(p.id) === String(value));
+          next.price = prod ? prod.price : 0;
+        }
+        return next;
+      });
+      return { ...f, items };
+    });
+  };
+  const addItem = () => setForm(f => ({ ...f, items: [...f.items, { productId: '', qty: 1, price: 0 }] }));
+  const removeItem = (idx) => setForm(f => f.items.length > 1 ? { ...f, items: f.items.filter((_, i) => i !== idx) } : f);
+  
+  const pickCustomer = (id) => {
+    const c = data.customers.find(x => String(x.id) === String(id));
+    setForm(f => ({ ...f, customerId: id, name: c ? c.name : '', phone: c ? (c.phone || '') : '' }));
+  };
+  
+  const total = form.items
+    .filter(i => i.productId)
+    .reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
+  
+  const saveOrder = () => {
+    const name = form.name.trim();
+    const phone = form.phone.trim();
+    if (!name && !phone) { alert('أدخل اسم العميل أو رقم هاتفه'); return; }
+    
+    const validItems = form.items
+      .filter(i => i.productId && Number(i.qty) > 0)
+      .map(i => {
+        const prod = data.products.find(p => String(p.id) === String(i.productId));
+        const qty = Number(i.qty) || 0;
+        const price = Number(i.price) || 0;
+        return { productId: prod ? prod.id : null, name: prod ? prod.name : 'منتج', qty, price, total: qty * price };
+      });
+    if (validItems.length === 0) { alert('أضف بنداً واحداً على الأقل'); return; }
+    
+    const customerName = name || ('عميل ' + phone);
+    const now = new Date().toISOString();
+    const order = {
+      id: 'ORD-' + Date.now(),
+      platform: form.platform,
+      customerName,
+      phone,
+      notes: form.notes.trim(),
+      items: validItems,
+      total: validItems.reduce((s, i) => s + i.total, 0),
+      status: 'new',
+      createdAt: now,
+      updatedAt: now
+    };
+    
+    // تسجيل العميل تلقائياً في قائمة العملاء (حسب الهاتف ثم الاسم)
+    const norm = normalizePhone(phone);
+    let customers = data.customers;
+    let customer = norm ? customers.find(c => normalizePhone(c.phone) === norm) : null;
+    if (!customer) customer = customers.find(c => (c.name || '').trim().toLowerCase() === customerName.toLowerCase());
+    let customerAdded = false;
+    if (!customer) {
+      customer = { id: Date.now() + 1, name: customerName, phone, address: '' };
+      customers = [...customers, customer];
+      customerAdded = true;
+    }
+    
+    setData({ ...data, orders: [...orders, order], customers });
+    setForm({ platform: form.platform, customerId: '', name: '', phone: '', notes: '', items: [{ productId: '', qty: 1, price: 0 }] });
+    setShowModal(false);
+    setFilter('active');
+    alert(customerAdded ? '✅ تم تسجيل الطلب وإضافة العميل إلى قائمة العملاء' : '✅ تم تسجيل الطلب وربطه بالعميل الموجود');
+  };
+  
+  // ===== تغيير حالة الطلب والرد على العميل =====
+  const updateOrder = (id, patch) => {
+    setData({
+      ...data,
+      orders: orders.map(o => o.id === id ? { ...o, ...patch, updatedAt: new Date().toISOString() } : o)
+    });
+  };
+  
+  const deliverOrder = (order) => {
+    // خصم المخزون (مع تجميع الكميات لنفس المنتج)
+    const qtyByProduct = {};
+    (order.items || []).forEach(it => {
+      if (it.productId != null) {
+        const k = String(it.productId);
+        qtyByProduct[k] = (qtyByProduct[k] || 0) + (Number(it.qty) || 0);
+      }
+    });
+    const products = data.products.map(p => {
+      const q = qtyByProduct[String(p.id)];
+      return q ? { ...p, stock: Math.max(0, (Number(p.stock) || 0) - q) } : p;
+    });
+    const invoice = {
+      id: 'INV-' + Date.now(),
+      date: new Date().toISOString(),
+      customerName: order.customerName,
+      phone: order.phone || '',
+      items: order.items || [],
+      total: order.total
+    };
+    setData({
+      ...data,
+      products,
+      invoices: [...data.invoices, invoice],
+      orders: orders.map(o => o.id === order.id
+        ? { ...o, status: 'delivered', invoiceId: invoice.id, updatedAt: new Date().toISOString() }
+        : o)
+    });
+  };
+  
+  const changeStatus = (order, next) => {
+    if (next === 'delivered') {
+      if (!confirm('تسليم الطلب؟ سيتم إنشاء فاتورة وخصم الكميات من المخزون.')) return;
+      deliverOrder(order);
+    } else {
+      updateOrder(order.id, { status: next });
+    }
+  };
+  
+  const replyMessage = (order, statusKey) => renderTemplate(
+    templates[statusKey || order.status] || templates.new, order, data.settings
+  );
+  
+  const sendWhatsApp = (order, statusKey) => {
+    const p = normalizePhone(order.phone);
+    if (!p) { alert('لا يوجد رقم هاتف لهذا الطلب'); return; }
+    window.open(`https://wa.me/${p}?text=${encodeURIComponent(replyMessage(order, statusKey))}`, '_blank');
+  };
+  
+  const copyReply = async (order, statusKey) => {
+    const ok = await copyText(replyMessage(order, statusKey));
+    if (ok) {
+      setCopiedId(order.id);
+      setTimeout(() => setCopiedId(cur => (cur === order.id ? null : cur)), 1800);
+    } else {
+      alert('تعذّر النسخ، انسخ الرسالة يدوياً');
+    }
+  };
+  
+  const cancelOrder = (order) => {
+    if (!confirm('إلغاء الطلب؟')) return;
+    updateOrder(order.id, { status: 'cancelled' });
+  };
+  
+  const deleteOrder = (order) => {
+    if (!confirm('حذف الطلب نهائياً؟')) return;
+    setData({ ...data, orders: orders.filter(o => o.id !== order.id) });
+    if (expandedId === order.id) setExpandedId(null);
+  };
+  
+  // ===== رابط واتساب للمحل =====
+  const storeWaLink = () => {
+    const p = normalizePhone(data.settings.phone);
+    if (!p) { alert('أضف رقم هاتف المحل في الإعدادات أولاً'); return ''; }
+    const msg = `مرحباً ${data.settings.name || ''} 👋\nأريد الاستفسار عن المنتجات والطلب.`;
+    return `https://wa.me/${p}?text=${encodeURIComponent(msg)}`;
+  };
+  
+  const printPrep = () => {
+    document.body.classList.add('printing-prep');
+    window.print();
+  };
+  
+  const tabBtn = (id, label) => (
+    <button key={id} type="button" className={`tab-btn ${filter === id ? 'active' : ''}`} onClick={() => setFilter(id)}>
+      {label} <span style={{opacity: 0.75, fontSize: 12}}>({counts[id] || 0})</span>
+    </button>
+  );
+  
+  return (
+    <>
+      {/* ورقة الطباعة الخاصة بقائمة التجهيز */}
+      <div className="prep-sheet">
+        <h2 style={{color: '#1e3a5f', marginBottom: 4}}>قائمة التجهيز — {data.settings.name}</h2>
+        <p style={{color: '#7f8c8d', fontSize: 13, marginBottom: 18}}>
+          {new Date().toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} · عدد الطلبات: {prepOrders.length}
+        </p>
+        {prepOrders.length === 0 ? (
+          <p>لا توجد طلبات قيد التجهيز حالياً</p>
+        ) : prepOrders.map(o => (
+          <div key={o.id} style={{border: '1px solid #bbb', borderRadius: 8, padding: 12, marginBottom: 10}}>
+            <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: 6, gap: 10}}>
+              <strong>{o.id} — {o.customerName}{o.phone ? ` (${o.phone})` : ''}</strong>
+              <span>{ORDER_STATUSES[o.status]?.label || o.status}</span>
+            </div>
+            <ul style={{paddingRight: 20, fontSize: 14, lineHeight: 1.9}}>
+              {(o.items || []).map((it, i) => <li key={i}>☐ {it.name} × {it.qty}</li>)}
+            </ul>
+            {o.notes && <p style={{fontSize: 13, color: '#444'}}>ملاحظات: {o.notes}</p>}
+          </div>
+        ))}
+      </div>
+      
+      {/* بانر الربط ببرامج التواصل */}
+      <div className="card" style={{background: 'linear-gradient(135deg, #e8f5e9, #f1f8e9)', border: '1px solid #c8e6c9'}}>
+        <div style={{display: 'flex', gap: 15, alignItems: 'center', flexWrap: 'wrap'}}>
+          <div style={{fontSize: 34, color: '#25D366'}}><i className="fab fa-whatsapp"></i></div>
+          <div style={{flex: 1, minWidth: 220}}>
+            <h4 style={{color: '#1e3a5f', marginBottom: 4}}>اربط صفحتك بواتساب</h4>
+            <p style={{fontSize: 13, color: '#5d6d7e', lineHeight: 1.8}}>
+              ضع الرابط في بايو إنستغرام أو فيسبوك أو تيك توك؛ عند الضغط عليه يفتح للعميل محادثة واتساب معك برسالة جاهزة.
+              سجّل الطلبات الواردة من أي برنامج تواصل هنا، وسيُضاف العميل تلقائياً لقائمة العملاء، ولكل مرحلة رد جاهز يُرسل بضغطة واحدة عبر واتساب (أو يُنسخ لأي تطبيق آخر).
+            </p>
+          </div>
+          <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
+            <button className="btn btn-success" onClick={async () => {
+              const url = storeWaLink();
+              if (!url) return;
+              const ok = await copyText(url);
+              alert(ok ? '✅ تم نسخ رابط واتساب، ضعه في بايو حساباتك' : 'تعذّر النسخ');
+            }}>
+              <i className="fas fa-link"></i> نسخ رابط واتساب
+            </button>
+            <button className="btn btn-light" onClick={() => { const url = storeWaLink(); if (url) window.open(url, '_blank'); }}>
+              <i className="fas fa-up-right-from-square"></i> تجربة الرابط
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <div className="card">
+        <div className="card-header">
+          <h3><i className="fas fa-inbox"></i> الطلبات والردود</h3>
+          <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
+            <button className="btn btn-light" onClick={printPrep}>
+              <i className="fas fa-print"></i> طباعة قائمة التجهيز
+            </button>
+            <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+              <i className="fas fa-plus"></i> تسجيل طلب جديد
+            </button>
+          </div>
+        </div>
+        
+        <div className="report-tabs">
+          {tabBtn('active', 'قيد التنفيذ')}
+          {tabBtn('new', 'جديدة')}
+          {tabBtn('preparing', 'قيد التجهيز')}
+          {tabBtn('ready', 'جاهزة')}
+          {tabBtn('delivered', 'تم التسليم')}
+          {tabBtn('cancelled', 'ملغاة')}
+          {tabBtn('all', 'الكل')}
+        </div>
+        
+        <div className="form-group order-search">
+          <input placeholder="بحث بالاسم أو الهاتف أو رقم الطلب..." value={search} onChange={e => setSearch(e.target.value)} />
+        </div>
+        
+        <div style={{overflowX: 'auto'}}>
+          <table style={{minWidth: 780}}>
+            <thead>
+              <tr><th>الطلب</th><th>العميل</th><th>المنتجات</th><th>الإجمالي</th><th>الحالة</th><th>الإجراءات</th></tr>
+            </thead>
+            <tbody>
+              {visible.length === 0 ? (
+                <tr><td colSpan="6" style={{textAlign: 'center', color: '#95a5a6', padding: 20}}>
+                  {orders.length === 0 ? 'لا توجد طلبات بعد — سجّل أول طلب وارد من العملاء' : 'لا توجد طلبات في هذا التصنيف'}
+                </td></tr>
+              ) : visible.map(o => {
+                const platform = getPlatform(o.platform);
+                const st = ORDER_STATUSES[o.status] || ORDER_STATUSES.new;
+                const action = NEXT_ACTION[o.status];
+                const isExpanded = expandedId === o.id;
+                return (
+                  <React.Fragment key={o.id}>
+                    <tr>
+                      <td>
+                        <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+                          <span title={platform.label} style={{color: platform.color, fontSize: 19}}><i className={platform.icon}></i></span>
+                          <div>
+                            <strong style={{fontSize: 13}}>{o.id}</strong><br/>
+                            <small style={{color: '#95a5a6'}}>
+                              {new Date(o.createdAt).toLocaleDateString('ar-EG')} · {new Date(o.createdAt).toLocaleTimeString('ar-EG', {hour: '2-digit', minute: '2-digit'})}
+                            </small>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        {o.customerName}
+                        {o.phone ? <><br/><small style={{color: '#7f8c8d', direction: 'ltr', display: 'inline-block'}}>{o.phone}</small></> : null}
+                      </td>
+                      <td style={{maxWidth: 230}}>{(o.items || []).map(i => `${i.name} × ${i.qty}`).join('، ')}</td>
+                      <td>{formatCurrency(o.total, currency)}</td>
+                      <td><span className="badge" style={{color: st.color, background: st.bg}}>{st.label}</span></td>
+                      <td>
+                        <div style={{display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap'}}>
+                          <button className="btn btn-success btn-sm" title="إرسال رد واتساب" aria-label="إرسال رد واتساب" onClick={() => sendWhatsApp(o)}>
+                            <i className="fab fa-whatsapp"></i>
+                          </button>
+                          <button className="btn btn-light btn-sm" title="نسخ الرد" aria-label="نسخ الرد" onClick={() => copyReply(o)}>
+                            <i className="fas fa-copy"></i>
+                          </button>
+                          {action && (
+                            <button className="btn btn-primary btn-sm" onClick={() => changeStatus(o, action.next)}>
+                              <i className={`fas ${action.icon}`}></i> {action.label}
+                            </button>
+                          )}
+                          <button className="btn btn-light btn-sm" title="تفاصيل الطلب" aria-label="تفاصيل الطلب" onClick={() => setExpandedId(isExpanded ? null : o.id)}>
+                            <i className={`fas ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}`}></i>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr>
+                        <td colSpan="6" style={{background: '#f8fafc'}}>
+                          <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20}}>
+                            <div>
+                              <h4 style={{color: '#1e3a5f', marginBottom: 10, fontSize: 15}}><i className="fas fa-box-open"></i> تفاصيل الطلب</h4>
+                              <table>
+                                <thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
+                                <tbody>
+                                  {(o.items || []).map((it, i) => (
+                                    <tr key={i}>
+                                      <td>{it.name}</td><td>{it.qty}</td>
+                                      <td>{formatCurrency(it.price, currency)}</td>
+                                      <td>{formatCurrency(it.total, currency)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                              <div className="invoice-total" style={{marginTop: 12, fontSize: 15}}>
+                                <span>الإجمالي:</span><span>{formatCurrency(o.total, currency)}</span>
+                              </div>
+                              {o.notes && <p style={{marginTop: 12, fontSize: 13, color: '#5d6d7e', lineHeight: 1.8}}><strong>ملاحظات:</strong> {o.notes}</p>}
+                              <p style={{marginTop: 10, fontSize: 12, color: '#95a5a6', lineHeight: 1.8}}>
+                                المصدر: {platform.label} · العميل: {o.customerName}{o.phone ? ` · ${o.phone}` : ''}
+                                {o.invoiceId ? ` · الفاتورة: ${o.invoiceId}` : ''}
+                              </p>
+                              <div style={{display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12}}>
+                                {o.status !== 'cancelled' && o.status !== 'delivered' && (
+                                  <button className="btn btn-danger btn-sm" onClick={() => cancelOrder(o)}>
+                                    <i className="fas fa-ban"></i> إلغاء الطلب
+                                  </button>
+                                )}
+                                <button className="btn btn-danger btn-sm" onClick={() => deleteOrder(o)}>
+                                  <i className="fas fa-trash"></i> حذف الطلب
+                                </button>
+                              </div>
+                            </div>
+                            <div>
+                              <h4 style={{color: '#1e3a5f', marginBottom: 10, fontSize: 15}}><i className="fas fa-comment-dots"></i> الرد الجاهز على العميل</h4>
+                              <div style={{background: '#dcf8c6', padding: 14, borderRadius: 12, fontSize: 13, lineHeight: 1.9, whiteSpace: 'pre-wrap', color: '#1f3d2b'}}>
+                                {replyMessage(o)}
+                              </div>
+                              <div style={{display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12}}>
+                                <button className="btn btn-success btn-sm" onClick={() => sendWhatsApp(o)}>
+                                  <i className="fab fa-whatsapp"></i> إرسال عبر واتساب
+                                </button>
+                                <button className="btn btn-light btn-sm" onClick={() => copyReply(o)}>
+                                  <i className="fas fa-copy"></i> {copiedId === o.id ? 'تم النسخ ✓' : 'نسخ الرد'}
+                                </button>
+                              </div>
+                              <p style={{marginTop: 10, fontSize: 11, color: '#95a5a6', lineHeight: 1.8}}>
+                                يمكنك تعديل الردود من: الإعدادات ← قوالب الردود على العملاء.
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      
+      {showModal && (
+        <div className="modal active" onClick={e => { if (e.target === e.currentTarget) setShowModal(false); }}>
+          <div className="modal-content" style={{maxWidth: 760}}>
+            <h3 style={{marginBottom: 20, color: '#1e3a5f'}}>تسجيل طلب جديد</h3>
+            <div className="form-grid">
+              <div className="form-group">
+                <label>مصدر الطلب (برنامج التواصل)</label>
+                <select value={form.platform} onChange={e => setForm({ ...form, platform: e.target.value })}>
+                  {PLATFORMS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label>عميل موجود (اختياري)</label>
+                <select value={form.customerId} onChange={e => pickCustomer(e.target.value)}>
+                  <option value="">-- عميل جديد --</option>
+                  {data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.phone ? ` — ${c.phone}` : ''}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label>اسم العميل</label>
+                <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="اسم العميل" />
+              </div>
+              <div className="form-group">
+                <label>رقم الهاتف (واتساب)</label>
+                <input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="059XXXXXXX" inputMode="tel" />
+              </div>
+            </div>
+            
+            <h4 style={{margin: '5px 0 10px', color: '#1e3a5f'}}>المنتجات المطلوبة</h4>
+            {form.items.map((item, idx) => (
+              <div key={idx} className="invoice-item">
+                <div className="form-group">
+                  <label>المنتج</label>
+                  <select value={item.productId} onChange={e => updateItem(idx, 'productId', e.target.value)}>
+                    <option value="">-- اختر --</option>
+                    {data.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>الكمية</label>
+                  <input type="number" min="1" value={item.qty} onChange={e => updateItem(idx, 'qty', parseFloat(e.target.value) || 0)} />
+                </div>
+                <div className="form-group">
+                  <label>السعر</label>
+                  <input type="number" step="0.01" value={item.price} onChange={e => updateItem(idx, 'price', parseFloat(e.target.value) || 0)} />
+                </div>
+                <div className="form-group">
+                  <label>الإجمالي</label>
+                  <input readOnly value={((Number(item.qty) || 0) * (Number(item.price) || 0)).toFixed(2)} />
+                </div>
+                <button className="btn btn-danger btn-sm" onClick={() => removeItem(idx)} aria-label="حذف البند">
+                  <i className="fas fa-trash"></i>
+                </button>
+              </div>
+            ))}
+            <button className="btn btn-primary" onClick={addItem} style={{marginTop: 5}}>
+              <i className="fas fa-plus"></i> إضافة بند
+            </button>
+            
+            <div className="invoice-total">
+              <span>الإجمالي الكلي:</span>
+              <span>{formatCurrency(total, currency)}</span>
+            </div>
+            
+            <div className="form-group" style={{marginTop: 15}}>
+              <label>ملاحظات (اختياري)</label>
+              <textarea rows={2} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="مثال: بدون سكر، التوصيل بعد العصر..." />
+            </div>
+            
+            <div style={{display: 'flex', gap: 10, marginTop: 5}}>
+              <button className="btn btn-primary" onClick={saveOrder}>
+                <i className="fas fa-save"></i> حفظ الطلب
+              </button>
+              <button className="btn btn-danger" onClick={() => setShowModal(false)}>إلغاء</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 // ===== Reports (التقارير اليومية/الأسبوعية/الشهرية) =====
 function Reports({ data }) {
   const [period, setPeriod] = useState('daily');
@@ -1122,6 +1716,26 @@ function Settings({ data, setData, user, onLogout }) {
         <i className="fas fa-save"></i> حفظ
       </button>
       <hr style={{margin: '25px 0'}} />
+      <h4 style={{color:'#1e3a5f', marginBottom:8}}><i className="fas fa-comment-dots"></i> قوالب الردود على العملاء</h4>
+      <p style={{fontSize:12, color:'#7f8c8d', marginBottom:15, lineHeight:1.9}}>
+        رسائل جاهزة تُرسل للعميل عبر واتساب من صفحة «الطلبات والردود» حسب حالة طلبه.
+        المتغيرات المتاحة: <code>{'{name}'}</code> اسم العميل، <code>{'{store}'}</code> اسم المحل، <code>{'{order}'}</code> رقم الطلب، <code>{'{items}'}</code> المنتجات، <code>{'{total}'}</code> الإجمالي.
+      </p>
+      <div className="form-grid" style={{gridTemplateColumns:'repeat(auto-fit, minmax(280px, 1fr))'}}>
+        {Object.keys(ORDER_STATUSES).map(key => {
+          const st = ORDER_STATUSES[key];
+          return (
+            <div className="form-group" key={key}>
+              <label><span className="badge" style={{color: st.color, background: st.bg}}>{st.label}</span></label>
+              <textarea rows={4} value={(form.templates && form.templates[key]) || ''} onChange={e => setForm({ ...form, templates: { ...(form.templates || {}), [key]: e.target.value } })} />
+            </div>
+          );
+        })}
+      </div>
+      <button className="btn btn-light" onClick={() => setForm({ ...form, templates: { ...DEFAULT_TEMPLATES } })}>
+        <i className="fas fa-rotate-right"></i> استعادة القوالب الافتراضية
+      </button>
+      <hr style={{margin: '25px 0'}} />
       <h4 style={{color:'#1e3a5f', marginBottom:15}}><i className="fas fa-id-card"></i> معلومات الحساب</h4>
       <div className="form-grid">
         <div className="form-group">
@@ -1163,6 +1777,7 @@ function Workspace({ user, onLogout }) {
     'products': 'إدارة المنتجات',
     'customers': 'إدارة العملاء',
     'invoices': 'الفواتير',
+    'orders': 'الطلبات والردود',
     'new-invoice': 'فاتورة جديدة',
     'reports': 'التقارير والإحصائيات',
     'settings': 'الإعدادات'
@@ -1174,6 +1789,7 @@ function Workspace({ user, onLogout }) {
       case 'products': return <Products data={data} setData={setData} />;
       case 'customers': return <Customers data={data} setData={setData} />;
       case 'invoices': return <InvoicesList data={data} setData={setData} />;
+      case 'orders': return <Orders data={data} setData={setData} />;
       case 'new-invoice': return <NewInvoice data={data} setData={setData} />;
       case 'reports': return <Reports data={data} />;
       case 'settings': return <Settings data={data} setData={setData} user={user} onLogout={onLogout} />;
